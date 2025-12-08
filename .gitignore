@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+
+# Runtime data
+uploads/
+processed/
+
+# Local secrets
+.env

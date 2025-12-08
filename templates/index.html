@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Транскрибация аудио</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <h1>Транскрибация аудио</h1>
+        <p class="subtitle">
+          Загрузите файл <code>.mp3</code> или <code>.wav</code> — текст появится
+          в списке ниже.
+        </p>
+      </header>
+
+      {% if request.args.get('error') == 'no-file' %}
+      <p class="alert">Файл не выбран.</p>
+      {% elif request.args.get('error') == 'bad-extension' %}
+      <p class="alert">Поддерживаются только файлы .mp3 и .wav.</p>
+      {% endif %}
+
+      <section class="card">
+        <h2>Загрузка</h2>
+        <form class="upload" action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
+          <label class="file-field">
+            <input type="file" name="file" accept=".mp3,.wav" required />
+            <span>Выбрать файл</span>
+          </label>
+          <button type="submit">Загрузить</button>
+        </form>
+        <p class="hint">Модель: <code>{{ model }}</code>. Обработка идёт в фоне.</p>
+      </section>
+
+      <section class="card">
+        <h2>В очереди</h2>
+        <ul id="pending" class="file-list">
+          {% for name in pending %}
+          <li>{{ name }}</li>
+          {% else %}
+          <li class="empty">Очередь пуста</li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>Готовые расшифровки</h2>
+        <ul id="processed" class="file-list">
+          {% for name in processed %}
+          <li>
+            <a href="{{ url_for('download', filename=name) }}">{{ name }}</a>
+            <button class="delete" data-name="{{ name }}" title="Удалить">×</button>
+          </li>
+          {% else %}
+          <li class="empty">Пока ничего не обработано</li>
+          {% endfor %}
+        </ul>
+      </section>
+    </main>
+
+    <script>
+      const pollInterval = {{ poll_interval }};
+
+      function renderList(element, items, emptyText, withDelete) {
+        element.innerHTML = "";
+        if (!items.length) {
+          const li = document.createElement("li");
+          li.className = "empty";
+          li.textContent = emptyText;
+          element.appendChild(li);
+          return;
+        }
+        for (const name of items) {
+          const li = document.createElement("li");
+          if (withDelete) {
+            const link = document.createElement("a");
+            link.href = "/download/" + encodeURIComponent(name);
+            link.textContent = name;
+            li.appendChild(link);
+
+            const button = document.createElement("button");
+            button.className = "delete";
+            button.textContent = "×";
+            button.title = "Удалить";
+            button.dataset.name = name;
+            li.appendChild(button);
+          } else {
+            li.textContent = name;
+          }
+          element.appendChild(li);
+        }
+      }
+
+      async function refresh() {
+        try {
+          const response = await fetch("/files");
+          const data = await response.json();
+          renderList(document.getElementById("pending"), data.pending, "Очередь пуста", false);
+          renderList(document.getElementById("processed"), data.processed, "Пока ничего не обработано", true);
+        } catch (error) {
+          console.error("Не удалось обновить список:", error);
+        }
+      }
+
+      document.addEventListener("click", async (event) => {
+        const button = event.target.closest("button.delete");
+        if (!button) return;
+        const name = button.dataset.name;
+        await fetch("/delete/" + encodeURIComponent(name), { method: "POST" });
+        refresh();
+      });
+
+      setInterval(refresh, pollInterval);
+    </script>
+  </body>
+</html>
